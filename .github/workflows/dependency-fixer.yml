@@ -1,0 +1,126 @@
+name: Dependency Fixer
+
+# When CI or E2E fails on a Renovate PR, let Claude read the failing logs, fix
+# the breakage and push to the same branch. Runs as the Claude GitHub App, so
+# its pushes trigger CI again (pushes made with GITHUB_TOKEN would not).
+on:
+  workflow_run:
+    workflows: ['CI', 'E2E']
+    types: [completed]
+
+concurrency:
+  group: dependency-fixer-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+env:
+  MAX_FIX_ATTEMPTS: 2
+
+jobs:
+  fix:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      startsWith(github.event.workflow_run.head_branch, 'renovate/') &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: read
+      id-token: write
+    env:
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      FAILED_SHA: ${{ github.event.workflow_run.head_sha }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_branch }}
+          fetch-depth: 0
+
+      # Skip when the branch moved on since the failing run (a newer run will
+      # decide), and stop after MAX_FIX_ATTEMPTS so a bad fix cannot loop.
+      - name: Decide whether to attempt a fix
+        id: gate
+        run: |
+          if [ "$(git rev-parse HEAD)" != "$FAILED_SHA" ]; then
+            echo "Branch moved past the failing commit, skipping."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          attempts=$(git log origin/main..HEAD --author='claude' --format=%H | wc -l)
+          if [ "$attempts" -ge "$MAX_FIX_ATTEMPTS" ]; then
+            gh pr comment "$BRANCH" --body "Dependency fixer gave up after $attempts attempts. This one needs a human. Failing run: ${{ github.event.workflow_run.html_url }}"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+
+      - uses: pnpm/action-setup@v6
+        if: steps.gate.outputs.run == 'true'
+
+      - uses: actions/setup-node@v6
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version-file: '.nvmrc'
+          cache: pnpm
+
+      # A broken lockfile is one of the things Claude may need to fix, so a
+      # failed install must not stop the job.
+      - name: Install dependencies
+        if: steps.gate.outputs.run == 'true'
+        continue-on-error: true
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared configs
+        if: steps.gate.outputs.run == 'true'
+        continue-on-error: true
+        run: pnpm turbo run build --filter=@chanom/dev-config
+
+      - name: Fix with Claude
+        if: steps.gate.outputs.run == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+          additional_permissions: |
+            actions: read
+
+          prompt: |
+            REPO: ${{ github.repository }}
+            BRANCH: ${{ github.event.workflow_run.head_branch }}
+            FAILED WORKFLOW: ${{ github.event.workflow_run.name }}
+            FAILED RUN ID: ${{ github.event.workflow_run.id }}
+
+            This branch is a Renovate dependency update PR and the workflow
+            above failed. Your job is to make it pass without undoing the
+            update. You are already checked out on BRANCH.
+
+            1. Read the failure: `gh run view <FAILED RUN ID> --log-failed`.
+            2. Reproduce it locally. CI runs `pnpm lint`, `pnpm turbo run build`,
+               `pnpm turbo run typecheck` and `pnpm turbo run test`. For an E2E
+               failure, repeat the steps in .github/workflows/e2e.yml.
+            3. Read CLAUDE.md and .claude/skills/coding-standards/SKILL.md, then
+               make the smallest fix that adapts the code to the new version
+               (API changes, new lint rules, type errors, config migrations).
+               Check the dependency's changelog or release notes when the
+               breakage is unclear.
+            4. Do not downgrade, pin back or remove the updated dependency, and
+               do not disable lint rules or skip tests to get green. If that is
+               the only way out, stop and explain why in a PR comment instead.
+            5. If your fix changes source code of a published package under
+               packages/ (anything not marked "private"), add a patch changeset
+               in .changeset/ describing the fix.
+            6. Re-run every check above until all pass.
+            7. Commit with a conventional commit message whose scope comes from
+               the scope-enum in commitlint.config.js for the package you
+               touched (use `deps` if you only changed root or lockfile files),
+               for example `fix(cli): adapt to effect 4.2 Layer API`. Push to
+               BRANCH.
+            8. Leave one PR comment (`gh pr comment <BRANCH>`) summarising the
+               cause and the fix, or why you could not fix it.
+
+          claude_args: |
+            --allowedTools "Read,Edit,Write,Glob,Grep,WebFetch,Bash(pnpm:*),Bash(node:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(gh run view:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*)"

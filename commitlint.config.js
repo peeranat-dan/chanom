@@ -9,6 +9,7 @@ export default {
         'cli', // packages/cli
         'cca', // packages/create-chanom-app
         'dc', // packages/dev-config
+        'deps', // dependency updates (Renovate)
         'env', // packages/env
         'internal', // packages/internal
         'logger', // packages/logger
