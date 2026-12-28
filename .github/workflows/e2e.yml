@@ -2,14 +2,16 @@ name: E2E
 
 # Published-surface smoke: generate an app, install the real published @chanom/*
 # configs from npm, and run its full check set. Path-gated so it only runs when
-# the scaffolder (or the lockfile it builds against) changes.
+# the scaffolder, its dependencies (lockfile or catalog) or any workflow changes,
+# which covers every Renovate PR.
 on:
   pull_request:
     paths:
       - 'packages/create-chanom-app/**'
       - 'package.json'
       - 'pnpm-lock.yaml'
-      - '.github/workflows/e2e.yml'
+      - 'pnpm-workspace.yaml'
+      - '.github/workflows/**'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

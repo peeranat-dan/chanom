@@ -88,3 +88,6 @@ jobs:
 
       - name: Test
         run: pnpm turbo run test
+
+      - name: Test scripts
+        run: pnpm test:scripts

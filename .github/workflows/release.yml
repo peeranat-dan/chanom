@@ -16,6 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Full history so Renovate commits since the last release can be found.
+          fetch-depth: 0
 
       - uses: pnpm/action-setup@v6
 
@@ -29,6 +32,10 @@ jobs:
 
       - name: Build shared configs
         run: pnpm turbo run build --filter=@chanom/dev-config
+
+      # Must run before the commit message step, which reads the changesets.
+      - name: Generate changesets for Renovate updates
+        run: node scripts/renovate-changesets/index.ts
 
       - name: Compose version commit message
         id: commit-message
