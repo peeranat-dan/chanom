@@ -63,12 +63,13 @@
     "rollup-plugin-visualizer": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
+    "vite": "catalog:",
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "rollup-plugin-visualizer": "catalog:",
-    "vite": "catalog:",
-    "vitest": "catalog:"
+    "rollup-plugin-visualizer": "catalog:peers",
+    "vite": "catalog:peers",
+    "vitest": "catalog:peers"
   },
   "peerDependenciesMeta": {
     "rollup-plugin-visualizer": {

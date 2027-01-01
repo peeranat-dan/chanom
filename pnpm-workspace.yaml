@@ -45,6 +45,13 @@ catalog:
   vitest: 5.0.5
   yaml: 2.9.0
 
+# Ranges published as peerDependencies. The exact pins above are for development only.
+catalogs:
+  peers:
+    rollup-plugin-visualizer: ^7.0.1
+    vite: ^8.1.0
+    vitest: ^5.0.5
+
 catalogMode: strict
 
 minimumReleaseAgeExclude:
