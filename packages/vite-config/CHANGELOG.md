@@ -1,5 +1,11 @@
 # @chanom/vite-config
 
+## 0.1.3
+
+### Patch Changes
+
+- 3589c40: Publish caret ranges for peer dependencies (`vite`, `vitest` and `rollup-plugin-visualizer`) instead of exact versions, so other compatible releases no longer trigger an unmet peer warning.
+
 ## 0.1.2
 
 ### Patch Changes

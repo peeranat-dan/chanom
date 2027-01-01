@@ -1,6 +1,6 @@
 {
   "name": "@chanom/vite-config",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Opinionated, optimized Vite and Vitest config factories for libraries and React apps.",
   "keywords": [
     "config",
